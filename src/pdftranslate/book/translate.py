@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 from collections.abc import Callable, Sequence
 
 from pdftranslate.book.models import BookDocument, BookParagraph, BookTranslationInfo
@@ -38,6 +39,9 @@ def translate_book(
     in lockstep: step k translates the k-th paragraph of every lane. Finished paragraphs are
     cached, so rerunning after a crash or with failures only spends work on what is missing.
 
+    ``engine_paragraphs`` and ``engine_seconds`` count only the paragraphs sent to the engine in
+    this run, not cache hits, so their ratio is the engine's own speed.
+
     With a glossary, each request carries the entries found in its paragraph, and every
     translated paragraph lists in ``glossary_misses`` the sources whose Russian form it lacks.
     """
@@ -52,6 +56,8 @@ def translate_book(
     errors: list[str | None] = [None] * total
     done = 0
     failed = 0
+    engine_paragraphs = 0
+    engine_seconds = 0.0
 
     def finish(index: int, result: EngineResult) -> None:
         nonlocal done, failed
@@ -79,7 +85,10 @@ def translate_book(
                 continue
             pending.append((index, request, key))
         if pending:
+            started = time.perf_counter()
             results = engine.translate([request for _index, request, _key in pending])
+            engine_seconds += time.perf_counter() - started
+            engine_paragraphs += len(pending)
             if len(results) != len(pending):
                 raise RuntimeError(
                     f"engine {engine.engine_id} returned {len(results)} results "
@@ -122,6 +131,8 @@ def translate_book(
                 failed=missing,
                 glossary_entries=len(glossary.entries) if use_glossary and glossary else 0,
                 glossary_misses=sum(len(item.glossary_misses) for item in updated),
+                engine_paragraphs=engine_paragraphs,
+                engine_seconds=round(engine_seconds, 3),
             ),
         }
     )

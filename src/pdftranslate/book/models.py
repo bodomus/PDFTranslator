@@ -123,6 +123,8 @@ class BookTranslationInfo(DomainModel):
     failed: int = Field(ge=0)
     glossary_entries: int = Field(default=0, ge=0)
     glossary_misses: int = Field(default=0, ge=0)
+    engine_paragraphs: int = Field(default=0, ge=0)
+    engine_seconds: float = Field(default=0.0, ge=0.0)
 
 
 class BookOcrInfo(DomainModel):

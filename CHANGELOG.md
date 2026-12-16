@@ -22,6 +22,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `book-translate --glossary` accepts a hand-editable TSV, sends each paragraph's entries to the
   llm engine and records `glossary_misses` per paragraph. The llm prompt now keeps capitalised
   codenames in Cyrillic capitals (prompt revision 3).
+- `book-compare` command (PDFTR-49): an HTML page with several translations of one sample side
+  by side, per-model counts of failures, missed glossary terms and leftover Latin words, seconds
+  per paragraph and a full-book time estimate. `book-translate` now records `engine_paragraphs`
+  and `engine_seconds` in the translation info.
 
 ### Fixed
 

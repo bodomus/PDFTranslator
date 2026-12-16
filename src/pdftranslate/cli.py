@@ -39,6 +39,7 @@ from pdftranslate.book import (
     ocr_book,
     translate_book,
 )
+from pdftranslate.book.compare import CompareColumn, compare_html
 from pdftranslate.book.terms import extract_terms, terms_to_tsv
 from pdftranslate.config import Settings
 from pdftranslate.domain.document import ExtractedDocument, InspectionReport
@@ -928,6 +929,50 @@ def book_translate(
             f"Glossary: {info.glossary_entries} entr(ies); {info.glossary_misses} term(s) "
             "missing from their paragraph's translation (see glossary_misses in the JSON)"
         )
+
+
+@app.command("book-compare")
+def book_compare(
+    inputs: Annotated[
+        list[Path],
+        typer.Argument(help="Two or more book-translate JSON files of the same book-ocr sample."),
+    ],
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Destination HTML page."),
+    ],
+    book_paragraphs: Annotated[
+        int | None,
+        typer.Option(
+            "--book-paragraphs",
+            min=1,
+            help="Paragraphs in the whole book, to estimate hours for a full run.",
+        ),
+    ] = None,
+    overwrite: Annotated[
+        bool,
+        typer.Option("--overwrite", help="Replace an existing output."),
+    ] = False,
+) -> None:
+    """Put translations of one sample by several models side by side, with counts and speed."""
+    try:
+        if output.expanduser().resolve() in {path.expanduser().resolve() for path in inputs}:
+            raise OutputExistsError("output must not replace an input JSON")
+        if output.exists() and not overwrite:
+            raise OutputExistsError(f"output already exists; use --overwrite: {output}")
+        columns = []
+        for path in inputs:
+            try:
+                book = BookDocument.model_validate_json(path.read_text(encoding="utf-8"))
+            except ValidationError as error:
+                raise ValueError(f"invalid book JSON {path}: {error}") from error
+            columns.append(CompareColumn(label=path.stem, book=book))
+        page = compare_html(columns, book_paragraphs=book_paragraphs)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(page, encoding="utf-8")
+    except (OutputExistsError, OSError, ValueError) as error:
+        _exit_with_error(error)
+    console.print(f"Compared {len(columns)} translation(s) in [path]{output}[/path]")
 
 
 @app.command("book-terms")

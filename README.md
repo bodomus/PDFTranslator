@@ -154,8 +154,32 @@ uv run pdftranslate book-translate .\book.json -o .\book.nllb.json --engine nllb
 - `book-terms book.json -o terms.tsv` lists candidates for that glossary: capitalised names and
   phrases that the book does not use as ordinary words, abbreviations and codenames, with counts
   and an example. Note paragraphs (`12. ...`) are skipped.
+- The translation info in the output JSON records `engine_paragraphs` and `engine_seconds`: the
+  paragraphs this run actually sent to the engine (cache hits excluded) and the time spent on them.
 - New engines implement `TranslationEngine` in `pdftranslate.engines` and register a factory with
   `register_engine`; the engine id (model and every output-changing setting) namespaces the cache.
+
+### Comparing models on a sample
+
+To choose a model, OCR a few pages, translate them with each candidate (same glossary), and put the
+results side by side:
+
+```powershell
+uv run pdftranslate book-ocr .\book.pdf -o .\sample.json --pages 31-33,150-152,641-642
+uv run pdftranslate book-translate .\sample.json -o .\sample.qwen27b.json --model qwen3.8:27b `
+  --endpoint http://localhost:11434/v1 --glossary .\book.tsv
+uv run pdftranslate book-translate .\sample.json -o .\sample.a3b.json --model qwen36-a3b `
+  --endpoint http://localhost:11434/v1 --glossary .\book.tsv
+uv run pdftranslate book-compare .\sample.qwen27b.json .\sample.a3b.json `
+  -o .\compare.html --book-paragraphs 9000
+```
+
+`book-compare` writes one HTML page: a summary per file (failed paragraphs, glossary terms missing
+from the translation, Latin words left in the Russian text, seconds per paragraph and, with
+`--book-paragraphs`, hours for the whole book), then every paragraph with the original and each
+translation in its own column. Leftover Latin words are highlighted and missing glossary terms are
+listed under the paragraph. Speed is only known for paragraphs the engine translated in that run,
+so point `--cache-dir` at an empty folder when timing a model again on the same sample.
 
 ## Windows setup
 
