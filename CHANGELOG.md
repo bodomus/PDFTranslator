@@ -26,6 +26,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   by side, per-model counts of failures, missed glossary terms and leftover Latin words, seconds
   per paragraph and a full-book time estimate. `book-translate` now records `engine_paragraphs`
   and `engine_seconds` in the translation info.
+- `book-export` command (PDFTR-51): EPUB, DOCX and A5 PDF from a translated book, with chapters
+  numbered by the exporter, OCR noise, running headers and model refusals dropped, front matter,
+  page ranges and the index left out on request, and a bookmark per section in the PDF.
 
 ### Fixed
 
