@@ -40,6 +40,14 @@ from pdftranslate.book import (
     translate_book,
 )
 from pdftranslate.book.compare import CompareColumn, compare_html
+from pdftranslate.book.export import (
+    ExportOptions,
+    build_export,
+    discover_book_fonts,
+    write_docx,
+    write_epub,
+    write_pdf,
+)
 from pdftranslate.book.terms import extract_terms, terms_to_tsv
 from pdftranslate.config import Settings
 from pdftranslate.domain.document import ExtractedDocument, InspectionReport
@@ -48,6 +56,7 @@ from pdftranslate.glossary import GlossaryError, load_glossary
 from pdftranslate.logging_config import configure_logging
 from pdftranslate.ocr import OcrMode, inspect_ocr_dependencies
 from pdftranslate.pdf import PdfAnalyzer, PdfExtractor, PdfInputError
+from pdftranslate.pdf.page_ranges import parse_page_range
 from pdftranslate.pipeline import (
     DryRunResult,
     ExitCode,
@@ -973,6 +982,82 @@ def book_compare(
     except (OutputExistsError, OSError, ValueError) as error:
         _exit_with_error(error)
     console.print(f"Compared {len(columns)} translation(s) in [path]{output}[/path]")
+
+
+@app.command("book-export")
+def book_export(
+    input_path: Annotated[Path, typer.Argument(help="Book JSON written by book-translate.")],
+    output: Annotated[
+        Path,
+        typer.Option("--output", "-o", help="Output path without extension, e.g. out/book.ru."),
+    ],
+    title: Annotated[str, typer.Option("--title", help="Book title for the cover and metadata.")],
+    author: Annotated[str, typer.Option("--author", help="Author line.")] = "",
+    formats: Annotated[
+        str, typer.Option("--formats", help="Comma-separated: epub, docx, pdf.")
+    ] = "epub,docx,pdf",
+    start_page: Annotated[
+        int, typer.Option("--start-page", min=1, help="First source page to keep.")
+    ] = 1,
+    skip_pages: Annotated[
+        str | None,
+        typer.Option("--skip-pages", help="Source pages to leave out, e.g. 608-621."),
+    ] = None,
+    keep_index: Annotated[
+        bool, typer.Option("--keep-index", help="Keep the alphabetical index.")
+    ] = False,
+    font: Annotated[
+        Path | None, typer.Option("--font", help="TrueType font with Cyrillic for the PDF.")
+    ] = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace existing outputs.")
+    ] = False,
+) -> None:
+    """Typeset a translated book as EPUB, DOCX and PDF with numbered chapters."""
+    try:
+        wanted = [item.strip().lower() for item in formats.split(",") if item.strip()]
+        unknown = sorted(set(wanted) - {"epub", "docx", "pdf"})
+        if unknown or not wanted:
+            raise ValueError(f"--formats takes epub, docx and pdf, not: {', '.join(unknown)}")
+        targets = {kind: output.with_name(f"{output.name}.{kind}") for kind in wanted}
+        for target in targets.values():
+            if target.exists() and not overwrite:
+                raise OutputExistsError(f"output already exists; use --overwrite: {target}")
+        book = BookDocument.model_validate_json(input_path.read_text(encoding="utf-8"))
+        skipped = (
+            frozenset(parse_page_range(skip_pages, max(book.page_count, 1)))
+            if skip_pages
+            else frozenset()
+        )
+        export = build_export(
+            book,
+            ExportOptions(
+                title=title,
+                author=author,
+                start_page=start_page,
+                skip_pages=skipped,
+                keep_index=keep_index,
+            ),
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if "epub" in targets:
+            write_epub(export, targets["epub"])
+        if "docx" in targets:
+            write_docx(export, targets["docx"])
+        if "pdf" in targets:
+            regular, bold = discover_book_fonts(font)
+            pages = write_pdf(export, targets["pdf"], regular, bold)
+            console.print(f"PDF: {pages} page(s), font [path]{regular}[/path]")
+    except ValidationError as error:
+        _exit_with_error(ValueError(f"invalid book JSON {input_path}: {error}"))
+    except (OutputExistsError, PdfInputError, OSError, ValueError) as error:
+        _exit_with_error(error)
+    chapters = sum(section.title.startswith("Глава ") for section in export.sections)
+    console.print(
+        f"Exported {len(export.sections)} section(s), {chapters} chapter(s), "
+        f"{export.paragraphs} paragraph(s): "
+        + ", ".join(f"[path]{target}[/path]" for target in targets.values())
+    )
 
 
 @app.command("book-terms")

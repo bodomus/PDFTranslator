@@ -181,6 +181,27 @@ translation in its own column. Leftover Latin words are highlighted and missing 
 listed under the paragraph. Speed is only known for paragraphs the engine translated in that run,
 so point `--cache-dir` at an empty folder when timing a model again on the same sample.
 
+### Exporting the translated book
+
+`book-export` turns a `book-translate` JSON into an EPUB, a DOCX and an A5 PDF with numbered
+chapters:
+
+```powershell
+uv run pdftranslate book-export .\book.ru.json -o .\book.ru --title "Book title" `
+  --author "Author" --start-page 20 --skip-pages 608-623
+```
+
+- Chapters are numbered by the exporter (`Глава 1.` ...): OCR often misreads chapter numbers set
+  in display type, so the number heading only marks where a chapter starts and its title comes
+  from the capitalised heading next to it.
+- Running headers, misread headings, model refusals and untranslated OCR noise are dropped;
+  untranslated numbered notes (references to English books) are kept as they are. The
+  alphabetical index is dropped (its page numbers do not fit the new book) unless `--keep-index`.
+- `--start-page` skips the cover and other front matter, `--skip-pages` leaves out pages such as
+  photo inserts. `--formats epub,docx,pdf` picks the outputs.
+- The PDF uses a serif Cyrillic system font (Times New Roman, Georgia, DejaVu Serif or Liberation
+  Serif) or `--font`, and has a bookmark and a new page per section.
+
 ## Windows setup
 
 From PowerShell, clone or open the repository and run:
