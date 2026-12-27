@@ -15,6 +15,7 @@ import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Literal
 from uuid import uuid4
@@ -190,7 +191,17 @@ def _is_number(item: BookParagraph) -> bool:
         return False
     if text.upper().lstrip("—- ").startswith(_SECTION_WORDS):
         return False
-    return len(re.findall(r"[A-Za-z]+", text)) <= 3
+    if len(re.findall(r"[A-Za-z]+", text)) > 3:
+        return False
+    # A few glyphs ("UNE", "Id") or something that still reads like a number word ("DIXRTEE").
+    folded = letters.upper()
+    return (
+        len(folded) <= 5
+        or max(
+            SequenceMatcher(None, folded, word.replace("-", "")).ratio() for word in NUMBER_WORDS
+        )
+        >= 0.65
+    )
 
 
 def _is_title(item: BookParagraph) -> bool:
@@ -233,7 +244,9 @@ def _block(item: BookParagraph) -> Block | None:
 
 
 def _russian(item: BookParagraph) -> str:
-    text = (item.translation or item.text).strip().rstrip(".")
+    translation = (item.translation or "").strip()
+    refused = translation.casefold().startswith(_REFUSALS)
+    text = (item.text if refused or not translation else translation).strip().rstrip(".")
     return text[:1].upper() + text[1:]
 
 

@@ -190,3 +190,37 @@ def test_book_export_cli(tmp_path: Path) -> None:
     assert again.exit_code != 0
     bad = runner.invoke(app, [*args, "--formats", "mobi"])
     assert bad.exit_code != 0
+
+
+def test_ordinary_short_heading_is_not_a_chapter_number() -> None:
+    rows = [
+        BookParagraph(
+            id="b00001", kind="heading", text="THE FILES", pages=(3,), translation="ДЕЛА"
+        ),
+        BookParagraph(
+            id="b00002",
+            kind="heading",
+            text="SECRET POLICE",
+            pages=(3,),
+            translation="ТАЙНАЯ ПОЛИЦИЯ",
+        ),
+        BookParagraph(id="b00003", kind="body", text="Text.", pages=(3,), translation="Текст."),
+    ]
+    book = build_export(_book().model_copy(update={"paragraphs": tuple(rows)}), ExportOptions("T"))
+    assert [section.title for section in book.sections] == ["T"]
+
+
+def test_refused_chapter_title_falls_back_to_source() -> None:
+    rows = [
+        BookParagraph(id="b00001", kind="heading", text="TWO", pages=(3,), translation="ДВА"),
+        BookParagraph(
+            id="b00002",
+            kind="heading",
+            text="THE GREAT ILLEGALS",
+            pages=(3,),
+            translation="Я не могу перевести этот фрагмент",
+        ),
+        BookParagraph(id="b00003", kind="body", text="Text.", pages=(3,), translation="Текст."),
+    ]
+    book = build_export(_book().model_copy(update={"paragraphs": tuple(rows)}), ExportOptions("T"))
+    assert book.sections[0].title == "Глава 1. THE GREAT ILLEGALS"
