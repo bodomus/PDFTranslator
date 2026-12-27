@@ -9,6 +9,7 @@ groups the paragraphs into sections that become EPUB files, DOCX page breaks and
 from __future__ import annotations
 
 import html
+import io
 import re
 import zipfile
 from collections.abc import Sequence
@@ -524,7 +525,9 @@ def write_pdf(book: ExportBook, path: Path, font: Path, bold_font: Path | None =
     css += " p { text-align: left; }"
     page = pymupdf.paper_rect("a5")
     frame = page + (48, 48, -42, -54)
-    writer = pymupdf.DocumentWriter(str(path))
+    # Typeset in memory and save once: on Windows a file the writer opened stays locked.
+    buffer = io.BytesIO()
+    writer = pymupdf.DocumentWriter(buffer)
     starts: list[int] = []
     pages = 0
     chunks = [_title_page(book)] + [section_html(section) for section in book.sections]
@@ -540,7 +543,7 @@ def write_pdf(book: ExportBook, path: Path, font: Path, bold_font: Path | None =
             writer.end_page()
             pages += 1
     writer.close()
-    document = pymupdf.open(str(path))
+    document = pymupdf.open(stream=buffer.getvalue(), filetype="pdf")
     document.set_toc(
         [[1, section.title, start] for section, start in zip(book.sections, starts, strict=True)]
     )
@@ -551,10 +554,8 @@ def write_pdf(book: ExportBook, path: Path, font: Path, bold_font: Path | None =
             (page.width / 2 - 6, page.height - 28), str(index + 1), fontsize=8, fontname="helv"
         )
     document.subset_fonts()
-    final = path.with_name(path.name + ".tmp")
-    document.save(str(final), garbage=3, deflate=True)
+    document.save(str(path), garbage=3, deflate=True)
     document.close()
-    final.replace(path)
     return pages
 
 
