@@ -162,7 +162,8 @@ def test_write_pdf_has_bookmarks_per_section(tmp_path: Path) -> None:
     with pymupdf.open(str(path)) as document:
         assert document.page_count == pages == 8
         toc = document.get_toc()
-        text = document[2].get_text()
+        # Some fonts (Times New Roman) extract spaces as no-break spaces.
+        text = document[2].get_text().replace("\xa0", " ")
     assert [entry[1] for entry in toc][1] == "Глава 1. АРХИВ МИТРОХИНА"
     assert toc[1][2] == 3
     assert "Первая глава." in text
